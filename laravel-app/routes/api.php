@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\EspecialidadeController;
 use App\Http\Controllers\Api\V1\PacienteController;
 use App\Http\Controllers\Api\V1\AuthController;
 use Illuminate\Http\Request;
@@ -13,5 +14,6 @@ Route::prefix('v1')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', fn (Request $request) => $request->user());
         Route::apiResource('pacientes', PacienteController::class);
+        Route::apiResource('especialidades', EspecialidadeController::class);
     });
 });
