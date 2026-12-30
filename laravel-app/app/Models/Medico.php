@@ -14,4 +14,19 @@ class Medico extends Model
     {
         return $this->belongsTo(Especialidade::class);
     }
+    
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function consultas()
+    {
+        return $this->hasMany(Consulta::class);
+    }
+
+    public function prontuarios()
+    {
+        return $this->hasMany(Prontuario::class);
+    }
 }
