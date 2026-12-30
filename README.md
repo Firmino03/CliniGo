@@ -14,13 +14,15 @@ O CliniGo organiza o fluxo de uma clínica em uma API versionada (`/api/v1`). El
 
 | Item | Situação |
 |---|---|
-| Versão atual | **v0.4.1**: CRUD de pacientes e testes automatizados |
+| Versão atual | **v0.6.0**: CRUDs de pacientes, especialidades e médicos |
 | Autenticação (login/logout com Sanctum) | ✅ Concluído |
 | Models, migrations, factories e seeders | ✅ Concluído |
 | CRUD de pacientes | ✅ Concluído |
-| Testes automatizados de autenticação e pacientes (17 testes) | ✅ Concluído |
+| CRUD de especialidades | ✅ Concluído |
+| CRUD de médicos (cria também a conta de acesso) | ✅ Concluído |
+| Testes automatizados (37 testes) | ✅ Concluído |
 | Mensagens em português (pt-BR) | ✅ Concluído |
-| Demais CRUDs (especialidades, médicos, prontuários) | 🔜 Próximo |
+| CRUD de prontuários | 🔜 Próximo |
 | Autorização por perfil (Policies) | 🔜 Planejado |
 | Serviço Java (agenda, regra de conflito e relatórios em PDF) | 🔜 Planejado |
 
@@ -45,7 +47,7 @@ flowchart LR
 
 | Parte | Responsabilidade | Situação |
 |---|---|---|
-| **Laravel** | Login e tokens, usuários, pacientes, médicos, especialidades, prontuários | Em uso |
+| **Laravel** | Login e tokens, usuários, pacientes, médicos, especialidades, prontuários | Em uso (prontuários pendentes) |
 | **MySQL** | Banco único; a integridade (chaves estrangeiras e únicos) é garantida nele | Em uso |
 | **Serviço Java** | Domínio de agenda (consultas, conflito de horário, status) e relatórios em PDF | Planejado |
 
@@ -65,8 +67,18 @@ Todas as rotas ficam sob `/api/v1`. Envie sempre o header `Accept: application/j
 | GET | `/pacientes/{id}` | token | 200 |
 | PUT/PATCH | `/pacientes/{id}` | token | 200; 422 se a validação falhar |
 | DELETE | `/pacientes/{id}` | token | 204; 409 se o paciente tiver consultas ou prontuários |
+| GET | `/especialidades` | token | 200, lista paginada (15 por página), em ordem alfabética |
+| POST | `/especialidades` | token | 201; 422 se o nome faltar ou já existir |
+| GET | `/especialidades/{id}` | token | 200 |
+| PUT/PATCH | `/especialidades/{id}` | token | 200; 422 se a validação falhar |
+| DELETE | `/especialidades/{id}` | token | 204; 409 se houver médicos vinculados |
+| GET | `/medicos?busca=&especialidade_id=` | token | 200, lista paginada (15 por página), com busca por nome e filtro por especialidade |
+| POST | `/medicos` | admin | 201; cria o usuário (`role = medico`) e o médico na mesma transação; 403 para outros perfis; 422 se a validação falhar |
+| GET | `/medicos/{id}` | token | 200, com nome, e-mail, CRM e especialidade |
+| PUT/PATCH | `/medicos/{id}` | admin | 200; 403 para outros perfis; 422 se a validação falhar |
+| DELETE | `/medicos/{id}` | admin | 204 (remove também o usuário); 403 para outros perfis; 409 se houver consultas, prontuários ou relatórios |
 
-Sem token, as rotas protegidas respondem 401.
+Sem token, as rotas protegidas respondem 401. Criar, editar e excluir médicos exige o perfil `admin` (verificação provisória, até as Policies).
 
 ## Como executar
 
@@ -212,7 +224,7 @@ erDiagram
 
 ## 2. Relacionamentos entre as entidades
 
-Visão dos models Eloquent, com a cardinalidade e o método de cada relacionamento. Onde aparece **a criar**, o relacionamento já existe no banco, mas o método ainda não foi declarado no model.
+Visão dos models Eloquent, com a cardinalidade e o método de cada relacionamento. Todos os métodos abaixo já existem nos models.
 
 ```mermaid
 flowchart TB
@@ -228,10 +240,10 @@ flowchart TB
     User -- "1 : N<br/>relatoriosPdf()" --> Relatorio
     Especialidade -- "1 : N<br/>medicos()" --> Medico
     Paciente -- "1 : N<br/>consultas()" --> Consulta
-    Medico -- "1 : N<br/>consultas() · a criar" --> Consulta
+    Medico -- "1 : N<br/>consultas()" --> Consulta
     Consulta -- "1 : 0..1<br/>prontuario()" --> Prontuario
     Paciente -- "1 : N<br/>prontuarios()" --> Prontuario
-    Medico -- "1 : N<br/>prontuarios() · a criar" --> Prontuario
+    Medico -- "1 : N<br/>prontuarios()" --> Prontuario
 
     classDef core fill:#eef2ff,stroke:#6366f1,color:#1e1b4b;
     class User,Especialidade,Medico,Paciente,Consulta,Prontuario,Relatorio core;
@@ -241,25 +253,25 @@ flowchart TB
 
 | Relação | Cardinalidade | Métodos nos models | Regra no banco |
 |---|---|---|---|
-| User → Medico | 1 : 0..1 | `User::medico()` ✅ · `Medico::user()` 🔜 | `medicos.user_id` é único: cada usuário tem no máximo um perfil de médico |
+| User → Medico | 1 : 0..1 | `User::medico()` ✅ · `Medico::user()` ✅ | `medicos.user_id` é único: cada usuário tem no máximo um perfil de médico |
 | Especialidade → Medico | 1 : N | `Especialidade::medicos()` ✅ · `Medico::especialidade()` ✅ | Todo médico tem exatamente uma especialidade |
 | Paciente → Consulta | 1 : N | `Paciente::consultas()` ✅ · `Consulta::paciente()` ✅ | Um paciente pode ter várias consultas |
-| Medico → Consulta | 1 : N | `Medico::consultas()` 🔜 · `Consulta::medico()` ✅ | Índice em `(medico_id, inicio, fim)` |
+| Medico → Consulta | 1 : N | `Medico::consultas()` ✅ · `Consulta::medico()` ✅ | Índice em `(medico_id, inicio, fim)` |
 | Consulta → Prontuario | 1 : 0..1 | `Consulta::prontuario()` ✅ · `Prontuario::consulta()` ✅ | `prontuarios.consulta_id` é único: no máximo um prontuário por consulta |
 | Paciente → Prontuario | 1 : N | `Paciente::prontuarios()` ✅ · `Prontuario::paciente()` ✅ | O prontuário guarda o paciente |
-| Medico → Prontuario | 1 : N | `Medico::prontuarios()` 🔜 · `Prontuario::medico()` ✅ | O prontuário guarda o médico |
+| Medico → Prontuario | 1 : N | `Medico::prontuarios()` ✅ · `Prontuario::medico()` ✅ | O prontuário guarda o médico |
 | User → RelatorioPdf | 1 : N | `User::relatoriosPdf()` ✅ · `RelatorioPdf::user()` ✅ | Cada relatório registra quem o gerou |
 | User → PersonalAccessToken | 1 : N (polimórfico) | `User::tokens()` ✅ (trait `HasApiTokens`) | `tokenable_type` e `tokenable_id`, criados pelo Sanctum |
 
-✅ já existe · 🔜 a criar
+✅ já existe
 
 ## 3. Pontos de atenção
 
 - **Prontuário e consulta:** `paciente_id` e `medico_id` do prontuário repetem dados que já existem na consulta. Vale validar na API que eles coincidem com os da consulta.
 - **Conflito de horários:** o banco só tem um índice em `consultas`. A regra "um médico não pode ter duas consultas sobrepostas" precisa ser validada na aplicação (planejada no serviço de agenda). A verificação deve comparar **intervalos** (`novo.inicio < existente.fim` e `novo.fim > existente.inicio`), e não apenas horários de início iguais.
 - **Perfis de acesso:** `users.role` aceita `admin`, `recepcao` e `medico`. Hoje só o médico tem vínculo com `users` (`medicos.user_id`); o paciente é um cadastro feito pela equipe, sem login. Se um dia houver portal do paciente, o caminho é uma coluna `pacientes.user_id` opcional (nullable). Decisão ainda em aberto.
-- **Relacionamentos inversos ausentes:** o model `Medico` ainda não declara `user()`, `consultas()` e `prontuarios()`, apesar de o banco já permitir.
-- **Autorização:** hoje qualquer usuário autenticado acessa os pacientes. As Policies por perfil são uma etapa à parte.
+- **Perfil (`role`) fora do preenchimento em massa:** o `User` só aceita `name`, `email` e `password` em massa. O `role` é atribuído explicitamente pelo código (por exemplo, `medico` ao cadastrar um médico), para que ninguém se promova a admin por uma requisição.
+- **Autorização:** pacientes e especialidades ainda são acessíveis a qualquer usuário autenticado. Criar, editar e excluir médicos já exige o perfil `admin`, mas por uma verificação provisória nas Requests e no controller. As Policies por perfil são uma etapa à parte.
 - **Tokens:** `config/sanctum.php` está com `expiration` nulo, ou seja, os tokens não expiram. Também não há limite de tentativas no login.
 - **Dados sensíveis:** a API devolve o CPF completo e valida apenas o formato (11 dígitos), sem conferir os dígitos verificadores.
 
@@ -269,8 +281,9 @@ flowchart TB
 - [x] Autenticação com Sanctum (login e logout)
 - [x] CRUD de pacientes
 - [x] Traduções em pt-BR
-- [x] Testes automatizados de autenticação e pacientes
-- [ ] CRUDs de especialidades, médicos e prontuários (Laravel)
+- [x] CRUDs de especialidades e médicos
+- [x] Testes automatizados de autenticação, pacientes, especialidades e médicos
+- [ ] CRUD de prontuários (Laravel)
 - [ ] Autorização por perfil (admin, recepção, médico) com Policies
 - [ ] Serviço Java: agenda e consultas com regra de conflito de horário
 - [ ] Integração Laravel e Java (contrato da API)
@@ -289,7 +302,7 @@ O CliniGo também serve como laboratório de **Programação Orientada a Objetos
 | **Classes e objetos** | `Paciente`, `Medico` e `Consulta` modelam o domínio (Eloquent). Factories e seeders criam vários objetos de uma vez. No Java: `Consulta`, `Agenda`. | ✅ PHP · 🔜 Java |
 | **Atributos e métodos** | Enum `StatusConsulta`, método `consulta.cancelar()` e sobrecarga de `agendar(Consulta)` e `agendar(Paciente, Medico, LocalDateTime)` (a sobrecarga existe em Java, não em PHP). | 🔜 Java |
 | **Construtores** | `record Periodo(inicio, fim)` que valida `fim > inicio` e `records` para DTOs no Java; *constructor promotion* em classes PHP quando houver DTOs. | 🔜 |
-| **Encapsulamento** | `#[Fillable]` e `#[Hidden]` no `User` (a senha nunca sai na resposta). No Java, o `status` da consulta é `private` e só muda por métodos. Planejado: *accessors* para telefone e CPF e Policy para o prontuário. | ✅ parcial · 🔜 |
+| **Encapsulamento** | `#[Fillable]` e `#[Hidden]` no `User` (a senha nunca sai na resposta); o `role` fica fora do `#[Fillable]` e só é atribuído pelo código. No Java, o `status` da consulta é `private` e só muda por métodos. Planejado: *accessors* para telefone e CPF e Policy para o prontuário. | ✅ parcial · 🔜 |
 | **Herança** | Decisão: `User` se relaciona com `Medico` por **composição** ("tem-um"), não por herança. A herança entra onde há "é-um": exceções de negócio e `RelatorioBase` (Template Method). | ✅ decisão · 🔜 Java |
 | **Polimorfismo** | `RelatorioGenerator` com `PdfRelatorio` e `CsvRelatorio`: mesma chamada, comportamentos diferentes. | 🔜 Java |
 | **Classes abstratas e interfaces** | `RelatorioGenerator` (interface), `RelatorioBase` (classe abstrata) e `ConsultaRepository` (interface), com implementação em memória para testes e outra com JDBC. | 🔜 Java |
@@ -315,30 +328,7 @@ Um serviço separado, dono do domínio de agenda. Responsabilidades previstas:
 - regra de conflito de horário entre consultas do mesmo médico;
 - geração de relatórios em PDF.
 
-Ainda a definir: Java puro ou Spring Boot, o contrato com a API Laravel e como o serviço acessa os dados. Dois exemplos do tipo de código previsto:
 
-```java
-// Regra de conflito: dois períodos se sobrepõem?
-public record Periodo(LocalDateTime inicio, LocalDateTime fim) {
-    public Periodo {
-        if (!fim.isAfter(inicio)) {
-            throw new IllegalArgumentException("O fim deve ser depois do início");
-        }
-    }
-
-    public boolean sobrepoe(Periodo outro) {
-        return inicio.isBefore(outro.fim()) && fim.isAfter(outro.inicio());
-    }
-}
-
-// Polimorfismo: a mesma chamada gera formatos diferentes
-public interface RelatorioGenerator {
-    byte[] gerar(List<Consulta> consultas);
-}
-
-public class PdfRelatorio implements RelatorioGenerator { /* ... */ }
-public class CsvRelatorio implements RelatorioGenerator { /* ... */ }
-```
 
 ## Aviso
 
