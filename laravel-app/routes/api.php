@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\MedicoController;
 use App\Http\Controllers\Api\V1\EspecialidadeController;
 use App\Http\Controllers\Api\V1\PacienteController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -15,5 +16,6 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', fn (Request $request) => $request->user());
         Route::apiResource('pacientes', PacienteController::class);
         Route::apiResource('especialidades', EspecialidadeController::class);
+        Route::apiResource('medicos', MedicoController::class);
     });
 });
