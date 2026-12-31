@@ -4,27 +4,92 @@
 
 <h1 align="center">CliniGo</h1>
 
-## Sobre o projeto
+<p align="center">
+  API REST para gestão de clínicas: pacientes, médicos, especialidades e prontuários,<br>
+  com autenticação por token, autorização por perfil e testes automatizados.
+</p>
 
-O CliniGo organiza o fluxo de uma clínica em uma API versionada (`/api/v1`). Ele cobre o cadastro de pacientes e médicos, o agendamento de consultas, o registro de prontuários e a geração de relatórios em PDF, com acesso protegido por autenticação.
+<p align="center">
+  <img alt="Versão" src="https://img.shields.io/badge/vers%C3%A3o-v0.7.0-2563eb">
+  <img alt="Status" src="https://img.shields.io/badge/status-em%20desenvolvimento-f59e0b">
+  <img alt="PHP" src="https://img.shields.io/badge/PHP-8.3-777BB4?logo=php&logoColor=white">
+  <img alt="Laravel" src="https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white">
+  <img alt="MySQL" src="https://img.shields.io/badge/MySQL-4479A1?logo=mysql&logoColor=white">
+  <img alt="Testes" src="https://img.shields.io/badge/testes-PHPUnit-3b9c5a">
+</p>
 
-É um projeto de estudo, feito para praticar uma arquitetura próxima da de uma empresa: **Laravel (PHP)** e **MySQL** hoje, e um **serviço em Java** planejado para o domínio de agenda e para os relatórios.
+<p align="center">
+  <a href="#resumo-rápido">Resumo</a> ·
+  <a href="#o-que-este-projeto-demonstra">O que demonstra</a> ·
+  <a href="#decisões-técnicas">Decisões</a> ·
+  <a href="#api">API</a> ·
+  <a href="#como-executar">Como executar</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
 
-## Status
+## Resumo rápido
 
-| Item | Situação |
+| | |
 |---|---|
-| Versão atual | **v0.6.0**: CRUDs de pacientes, especialidades e médicos |
-| Autenticação (login/logout com Sanctum) | ✅ Concluído |
-| Models, migrations, factories e seeders | ✅ Concluído |
-| CRUD de pacientes | ✅ Concluído |
+| **O que é** | Back-end de uma clínica: cadastro de pacientes, médicos e especialidades, registro de prontuários e controle de acesso por perfil. |
+| **Para quê** | Projeto de estudo construído como um sistema real: API versionada (`/api/v1`), regras de negócio, integridade no banco, testes e histórico de entregas organizado. |
+| **Stack** | PHP 8.3, Laravel 13, Laravel Sanctum, MySQL, PHPUnit. |
+| **Situação** | Em desenvolvimento ativo, na versão **v0.7.0**. Ainda não está hospedado: roda localmente em poucos minutos (veja [Como executar](#como-executar)). |
+| **Próximo passo** | Serviço em Java para agenda e relatórios em PDF (planejado, ainda sem código). |
+
+## O que este projeto demonstra
+
+| Competência | Onde ver no código |
+|---|---|
+| **API REST versionada**, com recursos, validação e códigos HTTP coerentes (200, 201, 204, 401, 403, 409, 422) | `routes/api.php`, `app/Http/Controllers/Api/V1/` |
+| **Autenticação por token** (Laravel Sanctum) | `AuthController`, `AuthApiTest` |
+| **Autorização por perfil e por dono do registro** (Policy) | `app/Policies/ProntuarioPolicy.php` |
+| **Transação de banco**: cadastrar um médico cria o usuário e o perfil juntos, ou nada | `MedicoController::store` |
+| **Integridade no banco**: chaves estrangeiras com `restrictOnDelete` e campos únicos; a API responde 409 ao excluir algo com vínculos | `database/migrations/` |
+| **Validação isolada** em Form Requests e **formatação de saída** em API Resources | `app/Http/Requests/`, `app/Http/Resources/` |
+| **Testes automatizados** de feature, com banco SQLite em memória | `tests/Feature/` |
+| **Processo de engenharia**: Conventional Commits, versionamento semântico, um PR por entrega e tags anotadas | [Histórico de PRs](https://github.com/Firmino03/CliniGo/pulls?q=is%3Apr+is%3Aclosed) e [tags](https://github.com/Firmino03/CliniGo/tags) |
+
+## Funcionalidades
+
+| Funcionalidade | Situação |
+|---|---|
+| Login, logout e usuário autenticado (Sanctum) | ✅ Concluído |
+| CRUD de pacientes, com busca por nome | ✅ Concluído |
 | CRUD de especialidades | ✅ Concluído |
-| CRUD de médicos (cria também a conta de acesso) | ✅ Concluído |
-| Testes automatizados (37 testes) | ✅ Concluído |
-| Mensagens em português (pt-BR) | ✅ Concluído |
-| CRUD de prontuários | 🔜 Próximo |
-| Autorização por perfil (Policies) | 🔜 Planejado |
-| Serviço Java (agenda, regra de conflito e relatórios em PDF) | 🔜 Planejado |
+| CRUD de médicos, com criação da conta de acesso e filtro por especialidade | ✅ Concluído |
+| CRUD de prontuários, com autorização por Policy | ✅ Concluído |
+| Mensagens da API em português (pt-BR) | ✅ Concluído |
+| Agenda de consultas e relatórios em PDF (serviço Java) | 🔜 Planejado |
+
+## Decisões técnicas
+
+**Usuário e médico por composição.** O médico *tem* um usuário (`medicos.user_id`, único), em vez de herdar dele. O login fica separado do perfil profissional, e o mesmo modelo de acesso serve a qualquer perfil.
+
+**Perfil (`role`) fora do preenchimento em massa.** O `User` só aceita `name`, `email` e `password` em massa. O `role` é atribuído pelo código (por exemplo, `medico` ao cadastrar um médico), então nenhuma requisição consegue se promover a administrador.
+
+**Integridade garantida no banco, não só no código.** Todas as chaves estrangeiras usam `restrictOnDelete`, e `crm`, `medicos.user_id` e `prontuarios.consulta_id` são únicos. Mesmo que uma regra falhe na aplicação, o banco impede o dado inconsistente.
+
+**Prontuário derivado da consulta.** O cliente envia apenas `consulta_id` e `anotacoes`. Paciente e médico são copiados da consulta, o que impede um prontuário apontar para um paciente que não foi atendido naquela consulta. Só consultas com status `realizada` aceitam prontuário, e cada consulta tem no máximo um.
+
+**Autorização por Policy.** Prontuário é dado clínico sensível (LGPD). A `ProntuarioPolicy` concentra a regra: o médico acessa apenas os próprios prontuários, o administrador acessa todos e a recepção não acessa. A regra fica em um só lugar e é coberta por testes.
+
+**Laravel como dono do esquema do banco.** Só as migrations do Laravel alteram as tabelas. O serviço Java planejado vai compartilhar o mesmo MySQL, com um usuário de permissões limitadas. Por isso não existe `ConsultaController` no Laravel: o domínio da agenda ficará no serviço Java.
+
+## Perfis e permissões
+
+| Recurso | `admin` | `medico` | `recepcao` |
+|---|---|---|---|
+| Pacientes | tudo | tudo | tudo |
+| Especialidades | tudo | tudo | tudo |
+| Médicos: listar e ver | ✅ | ✅ | ✅ |
+| Médicos: criar, editar e excluir | ✅ | ❌ 403 | ❌ 403 |
+| Prontuários: listar e ver | todos | só os próprios | ❌ 403 |
+| Prontuários: criar | qualquer consulta | só das próprias consultas | ❌ 403 |
+| Prontuários: editar | todos | só os próprios | ❌ 403 |
+| Prontuários: excluir | ✅ | ❌ 403 | ❌ 403 |
+
+> A `ProntuarioPolicy` é a primeira Policy do projeto. Pacientes, especialidades e médicos ainda usam regras mais simples (qualquer usuário autenticado, ou verificação direta do perfil) e vão migrar para Policies em uma etapa própria.
 
 ## Arquitetura
 
@@ -32,14 +97,13 @@ O CliniGo organiza o fluxo de uma clínica em uma API versionada (`/api/v1`). El
 flowchart LR
     Cliente["Clientes<br/>curl · Postman · front-end"]
     Laravel["<b>API Laravel</b><br/>login, cadastros, prontuários"]
-    Java["<b>Serviço Java</b><br/>agenda e relatórios<br/>(planejado)"]
-    MySQL[("MySQL")]
+    Java["<b>Serviço Java</b><br/>agenda e relatórios PDF<br/>(planejado)"]
+    MySQL[("MySQL<br/>esquema gerido pelo Laravel")]
 
-    Cliente -- "HTTPS + Bearer token" --> Laravel
+    Cliente -- "HTTP + Bearer token" --> Laravel
     Cliente -. "planejado" .-> Java
     Laravel --> MySQL
-    Java -. "contrato a definir" .-> Laravel
-    Java -. "acesso ao banco a definir" .-> MySQL
+    Java -. "mesmo banco<br/>usuário com permissões limitadas" .-> MySQL
 
     classDef planned fill:#fff8e1,stroke:#f2a541,stroke-dasharray: 5 5,color:#5b3a00;
     class Java planned;
@@ -47,15 +111,15 @@ flowchart LR
 
 | Parte | Responsabilidade | Situação |
 |---|---|---|
-| **Laravel** | Login e tokens, usuários, pacientes, médicos, especialidades, prontuários | Em uso (prontuários pendentes) |
-| **MySQL** | Banco único; a integridade (chaves estrangeiras e únicos) é garantida nele | Em uso |
-| **Serviço Java** | Domínio de agenda (consultas, conflito de horário, status) e relatórios em PDF | Planejado |
+| **Laravel** | Login e tokens, usuários, pacientes, médicos, especialidades, prontuários | Em uso |
+| **MySQL** | Banco único; a integridade é garantida nele (chaves estrangeiras e campos únicos) | Em uso |
+| **Serviço Java** | Agenda (consultas, conflito de horário, status) e relatórios em PDF | Planejado |
 
-> O contrato entre Laravel e Java (autenticação do token, quem grava em `consultas`) e a tecnologia do serviço (Java puro ou Spring Boot) ainda serão definidos.
+O serviço Java é uma intenção de arquitetura e ainda não tem código. A tecnologia (Java puro com JDBC ou Spring Boot) e o contrato de comunicação com o Laravel serão definidos quando ele começar.
 
 ## API
 
-Todas as rotas ficam sob `/api/v1`. Envie sempre o header `Accept: application/json`.
+Todas as rotas ficam sob `/api/v1`. Envie sempre o header `Accept: application/json`. As rotas protegidas exigem `Authorization: Bearer <token>`; sem token, a resposta é 401.
 
 | Método | Rota | Acesso | Resposta |
 |---|---|---|---|
@@ -67,18 +131,50 @@ Todas as rotas ficam sob `/api/v1`. Envie sempre o header `Accept: application/j
 | GET | `/pacientes/{id}` | token | 200 |
 | PUT/PATCH | `/pacientes/{id}` | token | 200; 422 se a validação falhar |
 | DELETE | `/pacientes/{id}` | token | 204; 409 se o paciente tiver consultas ou prontuários |
-| GET | `/especialidades` | token | 200, lista paginada (15 por página), em ordem alfabética |
+| GET | `/especialidades` | token | 200, lista paginada, em ordem alfabética |
 | POST | `/especialidades` | token | 201; 422 se o nome faltar ou já existir |
 | GET | `/especialidades/{id}` | token | 200 |
 | PUT/PATCH | `/especialidades/{id}` | token | 200; 422 se a validação falhar |
 | DELETE | `/especialidades/{id}` | token | 204; 409 se houver médicos vinculados |
-| GET | `/medicos?busca=&especialidade_id=` | token | 200, lista paginada (15 por página), com busca por nome e filtro por especialidade |
+| GET | `/medicos?busca=&especialidade_id=` | token | 200, lista paginada, com busca por nome e filtro por especialidade |
 | POST | `/medicos` | admin | 201; cria o usuário (`role = medico`) e o médico na mesma transação; 403 para outros perfis; 422 se a validação falhar |
 | GET | `/medicos/{id}` | token | 200, com nome, e-mail, CRM e especialidade |
 | PUT/PATCH | `/medicos/{id}` | admin | 200; 403 para outros perfis; 422 se a validação falhar |
 | DELETE | `/medicos/{id}` | admin | 204 (remove também o usuário); 403 para outros perfis; 409 se houver consultas, prontuários ou relatórios |
+| GET | `/prontuarios?paciente_id=&medico_id=` | admin, médico | 200, lista paginada; o médico recebe só os próprios; 403 para recepção |
+| POST | `/prontuarios` | admin, médico | 201; 403 se a consulta não for do médico; 422 se a consulta não existir, não estiver `realizada` ou já tiver prontuário |
+| GET | `/prontuarios/{id}` | admin, médico dono | 200; 403 para os demais |
+| PUT/PATCH | `/prontuarios/{id}` | admin, médico dono | 200 (só `anotacoes` muda); 403 para os demais; 422 se a validação falhar |
+| DELETE | `/prontuarios/{id}` | admin | 204; 403 para os demais |
 
-Sem token, as rotas protegidas respondem 401. Criar, editar e excluir médicos exige o perfil `admin` (verificação provisória, até as Policies).
+### Exemplo de uso
+
+Os dados abaixo são fictícios.
+
+```bash
+# 1. Login (administrador criado pelo seed de desenvolvimento)
+curl -X POST http://localhost:8000/api/v1/login \
+  -H "Accept: application/json" -H "Content-Type: application/json" \
+  -d '{"email":"admin@clinigo.test","password":"password"}'
+# -> {"token":"1|abc...","user":{"id":1,"name":"Admin CliniGo","role":"admin", ...}}
+
+# 2. Listar médicos de uma especialidade, usando o token recebido
+curl -H "Accept: application/json" -H "Authorization: Bearer 1|abc..." \
+  "http://localhost:8000/api/v1/medicos?especialidade_id=1"
+```
+
+Cada médico da lista vem neste formato:
+
+```json
+{
+  "id": 3,
+  "nome": "Dra. Maria Souza",
+  "email": "maria.souza@example.com",
+  "crm": "PE-1234",
+  "especialidade": { "id": 1, "nome": "Cardiologia" },
+  "created_at": "2026-12-30T12:00:00.000000Z"
+}
+```
 
 ## Como executar
 
@@ -97,13 +193,7 @@ php artisan migrate --seed
 php artisan serve
 ```
 
-O seed cria as especialidades, um administrador (`admin@clinigo.test`, senha `password`, **apenas para desenvolvimento**), 30 pacientes e 10 médicos fictícios.
-
-```bash
-curl -X POST http://localhost:8000/api/v1/login \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -d '{"email":"admin@clinigo.test","password":"password"}'
-```
+O seed cria as especialidades, um administrador (`admin@clinigo.test`, senha `password`, **apenas para desenvolvimento**), 30 pacientes e 10 médicos fictícios. A API sobe em `http://localhost:8000/api/v1`.
 
 ### Testes
 
@@ -111,15 +201,14 @@ curl -X POST http://localhost:8000/api/v1/login \
 php artisan test
 ```
 
-Os testes usam SQLite em memória (precisa da extensão `pdo_sqlite`) e não tocam o MySQL.
+Os testes usam SQLite em memória (precisa da extensão `pdo_sqlite`) e não tocam o MySQL. A suíte cobre autenticação, pacientes, especialidades, médicos e prontuários, incluindo os cenários de autorização por perfil.
 
-# Banco de dados
+## Banco de dados
 
-Documentação do banco (MySQL) gerada a partir das migrations e dos models do projeto. Os diagramas usam [Mermaid](https://mermaid.js.org/) e são renderizados direto no GitHub.
+<details>
+<summary><b>Diagrama das tabelas (DER)</b>: clique para abrir</summary>
 
-## 1. Diagrama do banco (DER)
-
-Tabelas, colunas, chaves primárias (**PK**), chaves estrangeiras (**FK**) e restrições únicas (**UK**).
+Gerado a partir das migrations e dos models. **PK** é chave primária, **FK** é chave estrangeira e **UK** é restrição única.
 
 ```mermaid
 erDiagram
@@ -215,126 +304,54 @@ erDiagram
     }
 ```
 
-**Regras do banco**
+</details>
 
-- Todas as chaves estrangeiras do domínio usam `restrictOnDelete`: não é possível excluir um registro que ainda tem dependentes (ex.: um paciente com consultas).
-- `consultas` tem um índice composto em `(medico_id, inicio, fim)`, que acelera a busca da agenda de um médico.
-- `relatorios_pdf` não tem `created_at` nem `updated_at`: a data de geração fica em `gerado_em`.
-- O Laravel também cria as tabelas `sessions`, `password_reset_tokens`, `cache` e `jobs`, que ficam fora do diagrama por não fazerem parte do domínio.
+**Regras de integridade principais**
 
-## 2. Relacionamentos entre as entidades
+- Toda chave estrangeira usa `restrictOnDelete`: não se apaga um registro que ainda tem dependentes (a API responde 409).
+- `medicos.user_id`, `medicos.crm`, `especialidades.nome` e `prontuarios.consulta_id` são únicos.
+- `consultas` tem índice em `(medico_id, inicio, fim)`, pensado para a verificação de conflito de horário do serviço de agenda.
 
-Visão dos models Eloquent, com a cardinalidade e o método de cada relacionamento. Todos os métodos abaixo já existem nos models.
+## Qualidade e processo de desenvolvimento
 
-```mermaid
-flowchart TB
-    User["<b>User</b><br/>role: admin | recepcao | medico"]
-    Especialidade["<b>Especialidade</b>"]
-    Medico["<b>Medico</b><br/>crm"]
-    Paciente["<b>Paciente</b><br/>cpf, data_nascimento"]
-    Consulta["<b>Consulta</b><br/>inicio, fim, status"]
-    Prontuario["<b>Prontuario</b><br/>anotacoes"]
-    Relatorio["<b>RelatorioPdf</b><br/>tipo, filtros, arquivo_path"]
-
-    User -- "1 : 0..1<br/>medico()" --> Medico
-    User -- "1 : N<br/>relatoriosPdf()" --> Relatorio
-    Especialidade -- "1 : N<br/>medicos()" --> Medico
-    Paciente -- "1 : N<br/>consultas()" --> Consulta
-    Medico -- "1 : N<br/>consultas()" --> Consulta
-    Consulta -- "1 : 0..1<br/>prontuario()" --> Prontuario
-    Paciente -- "1 : N<br/>prontuarios()" --> Prontuario
-    Medico -- "1 : N<br/>prontuarios()" --> Prontuario
-
-    classDef core fill:#eef2ff,stroke:#6366f1,color:#1e1b4b;
-    class User,Especialidade,Medico,Paciente,Consulta,Prontuario,Relatorio core;
-```
-
-### Regras de relacionamento
-
-| Relação | Cardinalidade | Métodos nos models | Regra no banco |
-|---|---|---|---|
-| User → Medico | 1 : 0..1 | `User::medico()` ✅ · `Medico::user()` ✅ | `medicos.user_id` é único: cada usuário tem no máximo um perfil de médico |
-| Especialidade → Medico | 1 : N | `Especialidade::medicos()` ✅ · `Medico::especialidade()` ✅ | Todo médico tem exatamente uma especialidade |
-| Paciente → Consulta | 1 : N | `Paciente::consultas()` ✅ · `Consulta::paciente()` ✅ | Um paciente pode ter várias consultas |
-| Medico → Consulta | 1 : N | `Medico::consultas()` ✅ · `Consulta::medico()` ✅ | Índice em `(medico_id, inicio, fim)` |
-| Consulta → Prontuario | 1 : 0..1 | `Consulta::prontuario()` ✅ · `Prontuario::consulta()` ✅ | `prontuarios.consulta_id` é único: no máximo um prontuário por consulta |
-| Paciente → Prontuario | 1 : N | `Paciente::prontuarios()` ✅ · `Prontuario::paciente()` ✅ | O prontuário guarda o paciente |
-| Medico → Prontuario | 1 : N | `Medico::prontuarios()` ✅ · `Prontuario::medico()` ✅ | O prontuário guarda o médico |
-| User → RelatorioPdf | 1 : N | `User::relatoriosPdf()` ✅ · `RelatorioPdf::user()` ✅ | Cada relatório registra quem o gerou |
-| User → PersonalAccessToken | 1 : N (polimórfico) | `User::tokens()` ✅ (trait `HasApiTokens`) | `tokenable_type` e `tokenable_id`, criados pelo Sanctum |
-
-✅ já existe
-
-## 3. Pontos de atenção
-
-- **Prontuário e consulta:** `paciente_id` e `medico_id` do prontuário repetem dados que já existem na consulta. Vale validar na API que eles coincidem com os da consulta.
-- **Conflito de horários:** o banco só tem um índice em `consultas`. A regra "um médico não pode ter duas consultas sobrepostas" precisa ser validada na aplicação (planejada no serviço de agenda). A verificação deve comparar **intervalos** (`novo.inicio < existente.fim` e `novo.fim > existente.inicio`), e não apenas horários de início iguais.
-- **Perfis de acesso:** `users.role` aceita `admin`, `recepcao` e `medico`. Hoje só o médico tem vínculo com `users` (`medicos.user_id`); o paciente é um cadastro feito pela equipe, sem login. Se um dia houver portal do paciente, o caminho é uma coluna `pacientes.user_id` opcional (nullable). Decisão ainda em aberto.
-- **Perfil (`role`) fora do preenchimento em massa:** o `User` só aceita `name`, `email` e `password` em massa. O `role` é atribuído explicitamente pelo código (por exemplo, `medico` ao cadastrar um médico), para que ninguém se promova a admin por uma requisição.
-- **Autorização:** pacientes e especialidades ainda são acessíveis a qualquer usuário autenticado. Criar, editar e excluir médicos já exige o perfil `admin`, mas por uma verificação provisória nas Requests e no controller. As Policies por perfil são uma etapa à parte.
-- **Tokens:** `config/sanctum.php` está com `expiration` nulo, ou seja, os tokens não expiram. Também não há limite de tentativas no login.
-- **Dados sensíveis:** a API devolve o CPF completo e valida apenas o formato (11 dígitos), sem conferir os dígitos verificadores.
+- **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`) e **versionamento semântico**: `feat` incrementa a versão menor, `fix` a de correção.
+- **Uma entrega por branch e por Pull Request**, com descrição do que mudou, decisões e como testar.
+- **Tags anotadas** em cada versão publicada (v0.4.0 a v0.7.0). Veja as [tags](https://github.com/Firmino03/CliniGo/tags).
+- **Testes antes do merge**: cada recurso novo entra acompanhado dos seus testes de feature.
 
 ## Roadmap
 
-- [x] Models, migrations, factories e seeders
-- [x] Autenticação com Sanctum (login e logout)
-- [x] CRUD de pacientes
-- [x] Traduções em pt-BR
-- [x] CRUDs de especialidades e médicos
-- [x] Testes automatizados de autenticação, pacientes, especialidades e médicos
-- [ ] CRUD de prontuários (Laravel)
-- [ ] Autorização por perfil (admin, recepção, médico) com Policies
-- [ ] Serviço Java: agenda e consultas com regra de conflito de horário
-- [ ] Integração Laravel e Java (contrato da API)
-- [ ] Relatórios em PDF no serviço Java
-- [ ] Rate limiting no login, expiração de tokens, CORS e tratamento padronizado de erros
-- [ ] Testes automatizados dos demais recursos
-- [ ] Documentação da API (Scribe ou Swagger)
+- [x] Modelagem do banco: migrations, models, factories e seeders
+- [x] Autenticação com Sanctum
+- [x] CRUDs de pacientes, especialidades, médicos e prontuários
+- [x] Policy de prontuários (perfil e dono do registro)
+- [x] Mensagens da API em português
+- [ ] Policies para pacientes, médicos e especialidades
+- [ ] Expiração de tokens, limite de tentativas de login e CORS
+- [ ] Documentação interativa da API (Scribe ou OpenAPI)
+- [ ] Serviço Java: domínio de agenda, regra de conflito de horário e status de consulta
+- [ ] Integração Laravel e Java
+- [ ] Relatórios em PDF
+- [ ] Docker Compose para subir o ambiente completo
+- [ ] Integração contínua (executar os testes a cada Pull Request)
+- [ ] Hospedagem em nuvem (plataforma a definir)
 - [ ] Front-end consumindo a API
 
-## POO aplicada ao projeto
+## Limitações conhecidas
 
-O CliniGo também serve como laboratório de **Programação Orientada a Objetos**, com base no curso [POO com Java 25 LTS](https://github.com/adrianohmf/POO-com-Java-25LTS). A regra é aplicar cada conceito onde ele resolve um problema real do domínio, sem forçar. O Laravel cuida de cadastros e autenticação; o serviço Java, que concentra a agenda e os relatórios, é onde a maior parte desses conceitos aparece.
+Listadas aqui de propósito, porque são o que vem a seguir:
 
-| Conceito | Aplicação no CliniGo | Situação |
-|---|---|---|
-| **Classes e objetos** | `Paciente`, `Medico` e `Consulta` modelam o domínio (Eloquent). Factories e seeders criam vários objetos de uma vez. No Java: `Consulta`, `Agenda`. | ✅ PHP · 🔜 Java |
-| **Atributos e métodos** | Enum `StatusConsulta`, método `consulta.cancelar()` e sobrecarga de `agendar(Consulta)` e `agendar(Paciente, Medico, LocalDateTime)` (a sobrecarga existe em Java, não em PHP). | 🔜 Java |
-| **Construtores** | `record Periodo(inicio, fim)` que valida `fim > inicio` e `records` para DTOs no Java; *constructor promotion* em classes PHP quando houver DTOs. | 🔜 |
-| **Encapsulamento** | `#[Fillable]` e `#[Hidden]` no `User` (a senha nunca sai na resposta); o `role` fica fora do `#[Fillable]` e só é atribuído pelo código. No Java, o `status` da consulta é `private` e só muda por métodos. Planejado: *accessors* para telefone e CPF e Policy para o prontuário. | ✅ parcial · 🔜 |
-| **Herança** | Decisão: `User` se relaciona com `Medico` por **composição** ("tem-um"), não por herança. A herança entra onde há "é-um": exceções de negócio e `RelatorioBase` (Template Method). | ✅ decisão · 🔜 Java |
-| **Polimorfismo** | `RelatorioGenerator` com `PdfRelatorio` e `CsvRelatorio`: mesma chamada, comportamentos diferentes. | 🔜 Java |
-| **Classes abstratas e interfaces** | `RelatorioGenerator` (interface), `RelatorioBase` (classe abstrata) e `ConsultaRepository` (interface), com implementação em memória para testes e outra com JDBC. | 🔜 Java |
-| **Coleções (ArrayList)** | `List<Consulta>` na agenda do médico; no Laravel, as listagens paginadas usam `Collection`. | 🔜 |
-| **HashSet e HashMap** | `Map<Long, List<Consulta>>` para agrupar a agenda por médico e `Map` para contar consultas por status nos relatórios. | 🔜 Java |
-
-### Composição ou herança: `User` e `Medico`
-
-| Aspecto | Composição (escolhida) | Herança `Usuario` → `Medico` |
-|---|---|---|
-| Relação | "tem-um": o médico tem um usuário de acesso | "é-um": o médico é um tipo de usuário |
-| No banco | tabelas separadas, chave estrangeira única | tabela única com coluna de tipo, ou tabelas ligadas por join |
-| Mudar de papel | altera o perfil (`users.role`) | exige recriar o objeto |
-| No Eloquent | natural (`hasOne` / `belongsTo`) | não é nativo |
-
-Em Java puro, uma hierarquia `Usuario` → `Medico`, `Paciente`, `Admin` funcionaria bem. Aqui a composição foi escolhida pela flexibilidade do banco e do Eloquent.
-
-### Serviço Java (planejado)
-
-Um serviço separado, dono do domínio de agenda. Responsabilidades previstas:
-
-- consultas e seu ciclo de vida (`agendada`, `realizada`, `cancelada`, `faltou`);
-- regra de conflito de horário entre consultas do mesmo médico;
-- geração de relatórios em PDF.
-
-
+- Os tokens de acesso ainda não expiram e não há limite de tentativas no login.
+- O CPF é validado só pelo formato e aparece completo nas respostas de pacientes. Em produção, seria mascarado.
+- Pacientes e especialidades ainda não passam por Policies (veja [Perfis e permissões](#perfis-e-permissões)).
+- O projeto ainda não está hospedado, e não há integração contínua configurada.
 
 ## Aviso
 
-Todos os dados são fictícios (Faker). Este é um MVP de estudo e não deve ser usado com dados reais de pacientes. Dados pessoais e de saúde são sensíveis pela LGPD: num sistema real, esses campos teriam criptografia e controle de acesso rigoroso.
+Todos os dados do projeto (seed, factories e exemplos) são fictícios. Se o sistema for usado com dados reais, é preciso aplicar a LGPD: base legal, controle de acesso, registro de acessos e proteção de dados de saúde, que são dados pessoais sensíveis.
 
 ## Autora
 
-**Karolayne Firmino**
+**Karolayne Firmino**, desenvolvedora fullstack em formação (Técnico em Informática para Internet, IFPE, campus Igarassu).
+
 [LinkedIn](https://www.linkedin.com/in/karolayne-firmino) · [GitHub](https://github.com/Firmino03)
